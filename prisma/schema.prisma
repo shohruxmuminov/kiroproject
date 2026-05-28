@@ -1,0 +1,157 @@
+// CDI Master AI — Prisma schema
+// Switch provider to "postgresql" for production and update DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String     @id @default(cuid())
+  name          String?
+  email         String     @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          String     @default("STUDENT") // STUDENT | TEACHER | ADMIN
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  lastActiveAt  DateTime   @default(now())
+
+  accounts      Account[]
+  sessions      Session[]
+  attempts      TestAttempt[]
+  recordings    SpeakingRecording[]
+  certificates  Certificate[]
+  feedbacks     Feedback[]   @relation("FeedbackAuthor")
+  receivedFeedbacks Feedback[] @relation("FeedbackStudent")
+}
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String?
+  access_token       String?
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String?
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// === Tests (Listening / Reading / Writing) ===
+model Test {
+  id          String   @id @default(cuid())
+  title       String
+  type        String   // LISTENING | READING | WRITING
+  htmlContent String   // raw HTML for the renderer
+  audioUrl    String?  // listening only
+  durationMin Int      @default(60)
+  published   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  attempts    TestAttempt[]
+}
+
+model TestAttempt {
+  id         String   @id @default(cuid())
+  userId     String
+  testId     String
+  answers    String   @default("{}") // JSON-encoded student answers
+  score      Float?
+  startedAt  DateTime @default(now())
+  submittedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  test Test @relation(fields: [testId], references: [id], onDelete: Cascade)
+}
+
+// === Speaking ===
+model SpeakingRecording {
+  id         String   @id @default(cuid())
+  userId     String
+  part       Int      // 1 | 2 | 3
+  question   String
+  audioUrl   String
+  durationSec Int     @default(0)
+  createdAt  DateTime @default(now())
+  reviewed   Boolean  @default(false)
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  feedback  Feedback?
+}
+
+model Feedback {
+  id          String   @id @default(cuid())
+  recordingId String   @unique
+  studentId   String
+  teacherId   String
+  band        Float    // 0..9
+  comment     String
+  suggestions String?
+  createdAt   DateTime @default(now())
+
+  recording  SpeakingRecording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  student    User              @relation("FeedbackStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  teacher    User              @relation("FeedbackAuthor", fields: [teacherId], references: [id], onDelete: Cascade)
+}
+
+// === Certificates / Results ===
+model Certificate {
+  id        String   @id @default(cuid())
+  userId    String
+  fullName  String
+  examType  String   // IELTS | CEFR
+  score     Float    // IELTS: 0..9, CEFR: 0..75
+  imageUrl  String?
+  issuedAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// === Content (Podcast / IELTS / CEFR / Shadowing / Mr.Otabek's Media) ===
+model ContentItem {
+  id        String   @id @default(cuid())
+  category  String   // PODCAST | IELTS | CEFR | SHADOWING | OTABEK_MEDIA
+  title     String
+  url       String?  // for URL-type items
+  fileUrl   String?  // for uploaded videos
+  thumbnail String?
+  createdAt DateTime @default(now())
+}
+
+// === Speaking question bank (60 each part) ===
+model SpeakingQuestion {
+  id       String @id @default(cuid())
+  part     Int    // 1 | 2 | 3
+  text     String
+  topic    String?
+}
